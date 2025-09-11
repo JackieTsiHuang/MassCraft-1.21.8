@@ -19,9 +19,13 @@ import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.ingame.CraftingScreen;
 import net.minecraft.client.gui.screen.ingame.CreativeInventoryScreen;
 import net.minecraft.client.gui.screen.ingame.HandledScreen;
+import net.minecraft.client.gui.screen.ingame.InventoryScreen;
+import net.minecraft.client.gui.screen.recipebook.RecipeBookProvider;
+import net.minecraft.client.gui.screen.recipebook.RecipeBookWidget;
 import net.minecraft.recipe.Recipe;
-import net.minecraft.registry.DynamicRegistryManager;
+import net.minecraft.screen.ScreenHandler;
 import net.minecraft.screen.slot.Slot;
+import net.minecraft.util.registry.DynamicRegistryManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -50,31 +54,46 @@ public class RecipeBookMassCraft implements ClientModInitializer, IClientTickHan
 
 		if (GuiUtils.getCurrentScreen() instanceof HandledScreen && !(GuiUtils.getCurrentScreen() instanceof CreativeInventoryScreen) && RecipeBookMassCraft.RECIPE_BOOK_MASS_CRAFT.getKeybind().isKeybindHeld()) {
 			final Screen guiScreen = GuiUtils.getCurrentScreen();
-			final HandledScreen<?> gui = (HandledScreen<?>)guiScreen;
-			final Slot outputSlot = CraftingHandler.getFirstCraftingOutputSlotForGui(gui);
+			final HandledScreen<?> gui = (HandledScreen<?>) guiScreen;
 			final Screen currentScreen = GuiUtils.getCurrentScreen();
 			if (currentScreen instanceof CraftingScreen craftingScreen) {
-				final RecipeBookWidgetAccessor recipeBookWidget = (RecipeBookWidgetAccessor)craftingScreen.getRecipeBookWidget();
-				final Recipe<?> lastClickedRecipe = recipeBookWidget.getRecipeBookResults().getLastClickedRecipe();
-				if (lastClickedRecipe != null) {
-					final Slot slot = CraftingHandler.getFirstCraftingOutputSlotForGui(gui);
-					if (slot != null && !InventoryUtils.isStackEmpty(lastClickedRecipe.getOutput(registryManager))) {
-						InventoryUtils.dropStacks(gui, lastClickedRecipe.getOutput(registryManager), slot, false);
-					}
-					minecraftClient.interactionManager.clickRecipe(craftingScreen.getScreenHandler().syncId, lastClickedRecipe, true);
-					int failsafe = 0;
-					while (++failsafe < 40 && InventoryUtils.areStacksEqual(outputSlot.getStack(), lastClickedRecipe.getOutput(registryManager))) {
-						InventoryUtils.dropStacksWhileHasItem(gui, outputSlot.id, lastClickedRecipe.getOutput(registryManager));
-						InventoryUtils.tryClearCursor(gui);
-						if (slot != null && !InventoryUtils.isStackEmpty(lastClickedRecipe.getOutput(registryManager))) {
-							InventoryUtils.dropStacks(gui, lastClickedRecipe.getOutput(registryManager), slot, false);
-						}
-						minecraftClient.interactionManager.clickRecipe(craftingScreen.getScreenHandler().syncId, lastClickedRecipe, true);
-					}
-				}
+				final RecipeBookWidgetAccessor recipeBookWidget =
+						(RecipeBookWidgetAccessor) craftingScreen.getRecipeBookWidget();
+				handleRecipe(minecraftClient, gui, recipeBookWidget, craftingScreen.getScreenHandler().syncId);
+
+			} else if (currentScreen instanceof InventoryScreen inventoryScreen) {
+				final RecipeBookWidgetAccessor recipeBookWidget =
+						(RecipeBookWidgetAccessor) inventoryScreen.getRecipeBookWidget();
+				handleRecipe(minecraftClient, gui, recipeBookWidget, inventoryScreen.getScreenHandler().syncId);
 			}
 		}
 	}
+
+	private void handleRecipe(MinecraftClient minecraftClient, HandledScreen<?> gui,
+							  RecipeBookWidgetAccessor recipeBookWidget, int syncId) {
+		final Recipe<?> lastClickedRecipe = recipeBookWidget.getRecipeBookResults().getLastClickedRecipe();
+		final Slot outputSlot = CraftingHandler.getFirstCraftingOutputSlotForGui(gui);
+
+		if (lastClickedRecipe != null) {
+			final Slot slot = CraftingHandler.getFirstCraftingOutputSlotForGui(gui);
+			if (slot != null && !InventoryUtils.isStackEmpty(lastClickedRecipe.getOutput())) {
+				InventoryUtils.dropStacks(gui, lastClickedRecipe.getOutput(), slot, false);
+			}
+			minecraftClient.interactionManager.clickRecipe(syncId, lastClickedRecipe, true);
+
+			int failsafe = 0;
+			while (++failsafe < 40 &&
+					InventoryUtils.areStacksEqual(outputSlot.getStack(), lastClickedRecipe.getOutput())) {
+				InventoryUtils.dropStacksWhileHasItem(gui, outputSlot.id, lastClickedRecipe.getOutput());
+				InventoryUtils.tryClearCursor(gui);
+				if (slot != null && !InventoryUtils.isStackEmpty(lastClickedRecipe.getOutput())) {
+					InventoryUtils.dropStacks(gui, lastClickedRecipe.getOutput(), slot, false);
+				}
+				minecraftClient.interactionManager.clickRecipe(syncId, lastClickedRecipe, true);
+			}
+		}
+	}
+
 
 	static {
 		GUI_NO_ORDER = KeybindSettings.create(KeybindSettings.Context.GUI, KeyAction.PRESS, false, false, false, true);
